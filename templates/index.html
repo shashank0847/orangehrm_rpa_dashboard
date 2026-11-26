@@ -1,0 +1,137 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>OrangeHRM RPA Dashboard</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+  <main class="container">
+    <header class="header">
+      <div>
+        <p class="eyebrow"></p>
+        <h1>OrangeHRM Automation Dashboard</h1>
+        <p class="sub"></p>
+      </div>
+      <span class="status-pill">Dashboard</span>
+    </header>
+
+    <section class="panel">
+      <h2>Automation inputs</h2>
+      <form id="automationForm">
+        <h3>OrangeHRM login</h3>
+        <div class="grid">
+          <label>Username
+            <input name="username" id="username" value="Admin" required autocomplete="username">
+          </label>
+          <label>Password
+            <input name="password" id="password" type="password" placeholder="Enter password" required autocomplete="current-password">
+          </label>
+        </div>
+        <h3>New employee details</h3>
+        <div class="grid three">
+          <label>First Name
+            <input name="first_name" id="first_name" placeholder="e.g. Rahul" required>
+          </label>
+          <label>Last Name
+            <input name="last_name" id="last_name" placeholder="e.g. Sharma" required>
+          </label>
+          <label>Employee ID
+            <input name="employee_id" id="employee_id" placeholder="e.g. 1088" required>
+          </label>
+        </div>
+        <button id="runBtn" type="submit">Run automation</button>
+        <p class="hint">Use a unique Employee ID. The demo environment is shared, so duplicate IDs may fail.</p>
+      </form>
+    </section>
+
+    <section class="panel" id="resultPanel" hidden>
+      <div class="result-heading">
+        <h2>Execution result</h2>
+        <span id="resultStatus" class="status-pill">Pending</span>
+      </div>
+      <p id="resultMessage"></p>
+      <h3>Inserted employee</h3>
+      <div id="insertedData" class="inserted"></div>
+      <h3>Automation steps</h3>
+      <ol id="stepsList"></ol>
+      <div id="downloadArea"></div>
+      <h3>Extracted employee list (visible page)</h3>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Employee ID</th><th>First</th><th>Middle</th><th>Last</th><th>Job title</th><th>Status</th></tr></thead>
+          <tbody id="employeeRows"><tr><td colspan="6">No data yet</td></tr></tbody>
+        </table>
+      </div>
+    </section>
+    <footer>Python + Flask + Selenium · Local demo dashboard</footer>
+  </main>
+  <script>
+    const form = document.getElementById("automationForm");
+    const runBtn = document.getElementById("runBtn");
+    form.addEventListener("submit", async (event) => {
+      event.preventDefault();
+      runBtn.disabled = true;
+      runBtn.textContent = "Running... please wait";
+      const payload = Object.fromEntries(new FormData(form).entries());
+      const panel = document.getElementById("resultPanel");
+      panel.hidden = false;
+      document.getElementById("resultStatus").textContent = "Running";
+      document.getElementById("resultStatus").className = "status-pill running";
+      document.getElementById("resultMessage").textContent = "Browser automation is in progress...";
+      document.getElementById("stepsList").innerHTML = "";
+      document.getElementById("employeeRows").innerHTML = "";
+      document.getElementById("downloadArea").innerHTML = "";
+      try {
+        const response = await fetch("/run-automation", {
+          method: "POST",
+          headers: {"Content-Type": "application/json"},
+          body: JSON.stringify(payload)
+        });
+        const result = await response.json();
+        if (!response.ok || !result.success) throw new Error(result.message || "Automation failed");
+        document.getElementById("resultStatus").textContent = "SUCCESS";
+        document.getElementById("resultStatus").className = "status-pill success";
+        document.getElementById("resultMessage").textContent = result.message;
+        const inserted = result.inserted;
+        document.getElementById("insertedData").innerHTML =
+          `<span><b>First:</b> ${escapeHtml(inserted.first_name)}</span>
+           <span><b>Last:</b> ${escapeHtml(inserted.last_name)}</span>
+           <span><b>Employee ID:</b> ${escapeHtml(inserted.employee_id)}</span>`;
+        result.steps.forEach(step => {
+          const li = document.createElement("li"); li.textContent = step;
+          document.getElementById("stepsList").appendChild(li);
+        });
+        const tbody = document.getElementById("employeeRows");
+        if (result.employees.length) {
+          result.employees.forEach(emp => {
+            const tr = document.createElement("tr");
+            [emp.employee_id, emp.first_name, emp.middle_name, emp.last_name, emp.job_title, emp.status]
+              .forEach(value => { const td = document.createElement("td"); td.textContent = value || ""; tr.appendChild(td); });
+            tbody.appendChild(tr);
+          });
+        } else {
+          tbody.innerHTML = '<tr><td colspan="6">No employee rows were returned.</td></tr>';
+        }
+        if (result.csv_url) {
+          document.getElementById("downloadArea").innerHTML =
+            `<a class="download" href="${result.csv_url}">Download extracted employee CSV</a>`;
+        }
+      } catch (error) {
+        document.getElementById("resultStatus").textContent = "FAILED";
+        document.getElementById("resultStatus").className = "status-pill failed";
+        document.getElementById("resultMessage").textContent = error.message;
+        document.getElementById("insertedData").textContent = "Employee creation was not confirmed.";
+      } finally {
+        runBtn.disabled = false;
+        runBtn.textContent = "Run automation";
+      }
+    });
+    function escapeHtml(value) {
+      return String(value).replace(/[&<>"']/g, ch => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[ch]));
+    }
+  </script>
+</body>
+</html>
+
